@@ -7200,7 +7200,7 @@ class JobManager:
             "undeliverable_wakes": undeliverable_wakes,
             "codex": {"command": codex_bin, "available": codex_available},
             "opencode": {"command": opencode_bin, "available": opencode_available},
-            "schema_version": int(self.db.execute("PRAGMA user_version").fetchone()[0]),
+            "schema_version": int(self._select_all("PRAGMA user_version")[0][0]),
             "quick_check": quick_check,
             "maintenance_alive": maintenance_alive,
             "relays": self.relay_status(),

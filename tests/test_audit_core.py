@@ -202,6 +202,34 @@ def test_doctor_scans_integrity_on_freshly_booted_host(tmp_path, monkeypatch):
         manager.close()
 
 
+def test_doctor_reads_shared_connection_under_lock(tmp_path):
+    """Every SQL read in doctor() must hold db_lock.
+
+    Under concurrent HTTP polls an unlocked read on the shared sqlite
+    connection raced with other handlers and raised sqlite3.InterfaceError
+    (or returned None for PRAGMA user_version).
+    """
+    manager = JobManager(tmp_path / "state", recover=False)
+    real_db = manager.db
+    lock = manager.db_lock
+
+    class GuardedDb:
+        def execute(self, *args, **kwargs):
+            assert lock._is_owned(), "doctor() used the shared sqlite connection without db_lock"
+            return real_db.execute(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(real_db, name)
+
+    try:
+        manager.db = GuardedDb()
+        report = manager.doctor()
+        assert isinstance(report["schema_version"], int)
+    finally:
+        manager.db = real_db
+        manager.close()
+
+
 def test_stop_reports_stopped_when_runner_recorded_the_cancel(tmp_path, monkeypatch):
     """The runner often writes the cancelled transition first; the stop must
     still say it stopped the job instead of 'already terminal'."""
